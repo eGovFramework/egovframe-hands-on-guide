@@ -87,8 +87,9 @@ jobs:
           curl -fsS "$base/jsp/hello/helloworld.jsp" | grep -F 'Hello SW Framework'
           curl -fsS "$base/mvc/hello.do" | grep -F 'Hello SW Framework'
           curl -fsS "$base/i18n/person.do?lang=en" | grep -F 'COMPANY'
-          curl -fsS -d 'name=' "$base/validation/person.do?lang=en" | grep -F 'is a required input'
-          curl -fsS "$base/sample/egovSampleList.do" | grep -F 'SAMPLE-'
+          curl -fsS -d 'name=' "$base/validation/person.do?lang=en" |
+            grep -E '<span id="name\.errors">NAME +is a required input\.?</span>'
+          curl -fsS "$base/sample/egovSampleList.do" | grep -E '>SAMPLE-[0-9]{5}</a>'
       - name: Show integration diagnostics
         if: failure()
         run: |
