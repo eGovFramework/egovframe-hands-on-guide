@@ -1,0 +1,97 @@
+name: Java labs
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: JDK ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 21, 25]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: com
+          MYSQL_USER: com
+          MYSQL_PASSWORD: com01
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Build and test each lab
+        run: |
+          for pom in lab*/pom.xml; do
+            echo "::group::${pom%/pom.xml}"
+            mvn -B -ntp -f "$pom" clean verify
+            echo "::endgroup::"
+          done
+      - name: Check logging at INFO level
+        working-directory: lab7-1-logging
+        run: |
+          mvn -B -ntp dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath
+          java -cp "target/classes:$(cat target/classpath)" org.egovframe.lab.ex.HelloApp > target/hello.log
+          grep -F '[info] sayHello executed' target/hello.log
+          if grep -F '[debug] sayHello executed' target/hello.log; then exit 1; fi
+      - name: Exercise JDBC and MyBatis against the disposable lab database
+        env:
+          MYSQL_PWD: com01
+        run: |
+          sql() { mysql -h 127.0.0.1 -u com -BN com -e "$1"; }
+          sql 'CREATE TABLE customer (id INT PRIMARY KEY, name VARCHAR(10), addr VARCHAR(40));
+               CREATE TABLE employee LIKE customer;'
+          (
+            cd lab10-1-java-sql
+            mkdir -p target/classes
+            javac --release 8 -cp 'lib/*' -processorpath lib/lombok-1.18.42.jar \
+              -d target/classes src/lab/JDBCExample.java
+            java -cp 'target/classes:src:lib/*' lab.JDBCExample
+          )
+          rows() { sql "SELECT CONCAT_WS(',',id,name,addr) FROM $1 ORDER BY id"; }
+          diff -u <(printf '%s\n' 1,KIM,Seoul 2,PARK,Incheon 3,LEE,Daejeon) <(rows customer)
+          java -jar lab10-2-mybatis/target/lab10-2-mybatis-*.jar
+          diff -u <(printf '%s\n' 1,KIM,SEOUL 2,LEE,PUSAN) <(rows customer)
+          # The oversized employee name must also roll back the customer's address change.
+          java -jar lab10-3-mybatis-transaction/target/lab10-3-mybatis-transaction.jar > transaction.log 2>&1
+          grep -F 'Data too long for column' transaction.log
+          test "$(rows customer)" = '1,KIM,SEOUL'
+          test "$(rows employee)" = '1,KIM,SEOUL'
+      - name: Exercise JSP, MVC, localization, validation and sample data on Tomcat 9
+        run: |
+          docker run -d --name labs -p 127.0.0.1:8080:8080 \
+            -v "$PWD/lab11-1-jsp-web/WebContent:/usr/local/tomcat/webapps/jsp:ro" \
+            -v "$(realpath lab11-2-mvc/target/*.war):/usr/local/tomcat/webapps/mvc.war:ro" \
+            -v "$(realpath lab12-1-internationalization/target/*.war):/usr/local/tomcat/webapps/i18n.war:ro" \
+            -v "$(realpath lab13-1-validation/target/*.war):/usr/local/tomcat/webapps/validation.war:ro" \
+            -v "$(realpath lab14-1-egovframe-sample/target/*.war):/usr/local/tomcat/webapps/sample.war:ro" \
+            tomcat:9.0-jdk${{ matrix.java }}-temurin
+          base=http://127.0.0.1:8080
+          # Docker can reset connections before Tomcat has started its HTTP connector.
+          curl -sS --retry 15 --retry-delay 2 --retry-all-errors --max-time 60 -o /dev/null "$base/"
+          curl -fsS "$base/jsp/hello/helloworld.jsp" | grep -F 'Hello SW Framework'
+          curl -fsS "$base/mvc/hello.do" | grep -F 'Hello SW Framework'
+          curl -fsS "$base/i18n/person.do?lang=en" | grep -F 'COMPANY'
+          curl -fsS -d 'name=' "$base/validation/person.do?lang=en" |
+            grep -E '<span id="name\.errors">NAME +is a required input\.?</span>'
+          curl -fsS "$base/sample/egovSampleList.do" | grep -E '>SAMPLE-[0-9]{5}</a>'
+      - name: Show integration diagnostics
+        if: failure()
+        run: |
+          if test -f transaction.log; then cat transaction.log; fi
+          if docker container inspect labs >/dev/null 2>&1; then docker logs labs; fi
