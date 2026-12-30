@@ -82,8 +82,9 @@ jobs:
             -v "$(realpath lab14-1-egovframe-sample/target/*.war):/usr/local/tomcat/webapps/sample.war:ro" \
             tomcat:9.0-jdk${{ matrix.java }}-temurin
           base=http://127.0.0.1:8080
-          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 60 \
-            "$base/jsp/hello/helloworld.jsp" | grep -F 'Hello SW Framework'
+          # Docker can reset connections before Tomcat has started its HTTP connector.
+          curl -sS --retry 15 --retry-delay 2 --retry-all-errors --max-time 60 -o /dev/null "$base/"
+          curl -fsS "$base/jsp/hello/helloworld.jsp" | grep -F 'Hello SW Framework'
           curl -fsS "$base/mvc/hello.do" | grep -F 'Hello SW Framework'
           curl -fsS "$base/i18n/person.do?lang=en" | grep -F 'COMPANY'
           curl -fsS -d 'name=' "$base/validation/person.do?lang=en" | grep -F 'is a required input'
