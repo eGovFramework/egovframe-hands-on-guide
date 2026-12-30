@@ -1,0 +1,31 @@
+name: Maven
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: JDK ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 21, 25]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Build and test each lab
+        run: |
+          for pom in lab*/pom.xml; do
+            echo "::group::${pom%/pom.xml}"
+            mvn -B -ntp -f "$pom" clean verify
+            echo "::endgroup::"
+          done

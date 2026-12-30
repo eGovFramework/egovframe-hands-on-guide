@@ -19,6 +19,7 @@
 	<properties>
 		<spring.maven.artifact.version>5.3.37</spring.maven.artifact.version>
 		<org.egovframe.rte.version>4.3.0</org.egovframe.rte.version>
+		<lombok.version>1.18.42</lombok.version>
 	</properties>
 
 	<repositories>
@@ -128,7 +129,7 @@
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
-			<version>1.18.34</version>
+			<version>${lombok.version}</version>
 			<scope>provided</scope>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/org.seleniumhq.selenium/selenium-java -->
@@ -158,6 +159,13 @@
                     <artifactId>maven-compiler-plugin</artifactId>
 		    		<version>3.13.0</version>
                     <configuration>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
                         <source>1.8</source>
                         <target>1.8</target>
                         <encoding>UTF-8</encoding>
